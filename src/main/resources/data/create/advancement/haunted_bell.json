@@ -1,0 +1,26 @@
+{
+  "parent": "create:brass",
+  "criteria": {
+    "0": {
+      "trigger": "create:haunted_bell_builtin"
+    }
+  },
+  "display": {
+    "description": {
+      "color": "#DBA213",
+      "translate": "advancement.create.haunted_bell.desc"
+    },
+    "icon": {
+      "id": "create:haunted_bell"
+    },
+    "title": {
+      "translate": "advancement.create.haunted_bell"
+    }
+  },
+  "requirements": [
+    [
+      "0"
+    ]
+  ],
+  "sends_telemetry_event": true
+}

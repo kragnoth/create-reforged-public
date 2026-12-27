@@ -1,0 +1,87 @@
+package com.simibubi.create.content.contraptions.actors.psi;
+
+import net.createmod.catnip.api.math.VoxelShaper;
+import org.jspecify.annotations.Nullable;
+import net.minecraft.world.level.redstone.Orientation;
+import javax.annotation.ParametersAreNonnullByDefault;
+
+import com.simibubi.create.AllBlockEntityTypes;
+import com.simibubi.create.foundation.block.IBE;
+import com.simibubi.create.foundation.block.WrenchableDirectionalBlock;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
+
+@ParametersAreNonnullByDefault
+public class PortableStorageInterfaceBlock extends WrenchableDirectionalBlock
+	implements IBE<PortableStorageInterfaceBlockEntity> {
+
+	boolean fluids;
+
+	public static PortableStorageInterfaceBlock forItems(Properties p_i48415_1_) {
+		return new PortableStorageInterfaceBlock(p_i48415_1_, false);
+	}
+
+	public static PortableStorageInterfaceBlock forFluids(Properties p_i48415_1_) {
+		return new PortableStorageInterfaceBlock(p_i48415_1_, true);
+	}
+
+	private static final VoxelShaper SHAPE = VoxelShaper.forDirectional(Block.box(0, 0, 0, 16, 14, 16), Direction.UP);
+
+	private PortableStorageInterfaceBlock(Properties p_i48415_1_, boolean fluids) {
+		super(p_i48415_1_);
+		this.fluids = fluids;
+	}
+
+	@Override
+	public void neighborChanged(BlockState state, Level world, BlockPos pos, Block p_220069_4_, @Nullable Orientation orientation, boolean p_220069_6_) {
+		withBlockEntityDo(world, pos, PortableStorageInterfaceBlockEntity::neighbourChanged);
+	}
+
+	@Override
+	public BlockState getStateForPlacement(BlockPlaceContext context) {
+		Direction direction = context.getNearestLookingDirection();
+		if (context.getPlayer() != null && context.getPlayer()
+			.isShiftKeyDown())
+			direction = direction.getOpposite();
+		return defaultBlockState().setValue(FACING, direction.getOpposite());
+	}
+
+	@Override
+	public VoxelShape getShape(BlockState state, BlockGetter worldIn, BlockPos pos, CollisionContext context) {
+		return SHAPE.get(state.getValue(FACING));
+	}
+
+	@Override
+	public boolean hasAnalogOutputSignal(BlockState state) {
+		return true;
+	}
+
+	@Override
+	public int getAnalogOutputSignal(BlockState blockState, Level worldIn, BlockPos pos, net.minecraft.core.Direction direction) {
+		return getBlockEntityOptional(worldIn, pos).map(be -> be.isConnected() ? 15 : 0)
+			.orElse(0);
+	}
+
+	@Override
+	public Class<PortableStorageInterfaceBlockEntity> getBlockEntityClass() {
+		return PortableStorageInterfaceBlockEntity.class;
+	}
+
+	@Override
+	public BlockEntityType<? extends PortableStorageInterfaceBlockEntity> getBlockEntityType() {
+		return fluids ? AllBlockEntityTypes.PORTABLE_FLUID_INTERFACE.get()
+			: AllBlockEntityTypes.PORTABLE_STORAGE_INTERFACE.get();
+	}
+
+}

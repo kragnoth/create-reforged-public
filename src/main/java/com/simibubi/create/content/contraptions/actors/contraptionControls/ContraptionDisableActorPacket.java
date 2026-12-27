@@ -1,0 +1,59 @@
+package com.simibubi.create.content.contraptions.actors.contraptionControls;
+
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import com.simibubi.create.Create;
+import java.util.List;
+
+import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
+import com.simibubi.create.content.contraptions.Contraption;
+
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
+
+import net.neoforged.api.distmarker.Dist;
+
+public record ContraptionDisableActorPacket(int entityId, ItemStack filter, boolean enable) implements CustomPacketPayload {
+	public static final StreamCodec<RegistryFriendlyByteBuf, ContraptionDisableActorPacket> STREAM_CODEC = StreamCodec.composite(
+			ByteBufCodecs.INT, ContraptionDisableActorPacket::entityId,
+			ItemStack.OPTIONAL_STREAM_CODEC, ContraptionDisableActorPacket::filter,
+			ByteBufCodecs.BOOL, ContraptionDisableActorPacket::enable,
+	        ContraptionDisableActorPacket::new
+	);
+
+	public void handle(LocalPlayer player) {
+		Entity entityByID = player.level().getEntity(entityId);
+		if (!(entityByID instanceof AbstractContraptionEntity ace))
+			return;
+
+		Contraption contraption = ace.getContraption();
+		List<ItemStack> disabledActors = contraption.getDisabledActors();
+		if (filter.isEmpty())
+			disabledActors.clear();
+
+		if (!enable) {
+			disabledActors.add(filter);
+			contraption.setActorsActive(filter, false);
+			return;
+		}
+
+		disabledActors.removeIf(next -> ContraptionControlsMovement.isSameFilter(next, filter) || next.isEmpty());
+
+		contraption.setActorsActive(filter, true);
+	}
+
+	public static final Type<ContraptionDisableActorPacket> TYPE = new Type<>(Create.asResource("contraption_actor_toggle"));
+
+	@Override
+	public Type<? extends CustomPacketPayload> type() {
+		return TYPE;
+	}
+
+	public static void handle(ContraptionDisableActorPacket packet, IPayloadContext context) {
+		packet.handle((LocalPlayer) context.player());
+	}
+}

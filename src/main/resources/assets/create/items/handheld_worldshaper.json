@@ -1,0 +1,6 @@
+{
+  "model": {
+    "type": "create:handheld_worldshaper",
+    "model": "create:item/handheld_worldshaper"
+  }
+}

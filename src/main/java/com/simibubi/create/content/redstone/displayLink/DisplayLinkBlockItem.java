@@ -1,0 +1,36 @@
+package com.simibubi.create.content.redstone.displayLink;
+
+import com.simibubi.create.api.behaviour.display.DisplayTarget;
+import com.simibubi.create.infrastructure.config.AllConfigs;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.phys.AABB;
+
+
+public class DisplayLinkBlockItem extends ClickToLinkBlockItem {
+
+	public DisplayLinkBlockItem(Block pBlock, Properties pProperties) {
+		super(pBlock, pProperties);
+	}
+
+	@Override
+	public AABB getSelectionBounds(Level world, BlockPos pos) {
+		DisplayTarget target = DisplayTarget.get(world, pos);
+		if (target != null)
+			return target.getMultiblockBounds(world, pos);
+		return super.getSelectionBounds(world, pos);
+	}
+
+	@Override
+	public int getMaxDistanceFromSelection() {
+		return AllConfigs.displayLinkRange();
+	}
+
+	@Override
+	public String getMessageTranslationKey() {
+		return "display_link";
+	}
+
+}

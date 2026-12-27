@@ -1,0 +1,4 @@
+{
+	"render_type": "minecraft:cutout",
+  "parent": "create:block/bell_base/block_double_wall"
+}

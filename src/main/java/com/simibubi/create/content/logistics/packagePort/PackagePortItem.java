@@ -1,0 +1,29 @@
+package com.simibubi.create.content.logistics.packagePort;
+
+import org.jspecify.annotations.Nullable;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+public class PackagePortItem extends BlockItem {
+
+	public PackagePortItem(Block block, Properties properties) {
+		super(block, properties);
+	}
+
+	@Override
+	protected boolean updateCustomBlockEntityTag(BlockPos pos, Level world, @Nullable Player player, ItemStack stack,
+		BlockState state) {
+		if (!world.isClientSide() && player instanceof ServerPlayer sp)
+			PacketDistributor.sendToPlayer(sp, new PackagePortPlacementPacket.ClientBoundRequest(pos));
+		return super.updateCustomBlockEntityTag(pos, world, player, stack, state);
+	}
+
+}

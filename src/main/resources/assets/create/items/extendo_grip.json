@@ -1,0 +1,6 @@
+{
+  "model": {
+    "type": "create:extendo_grip",
+    "model": "create:item/extendo_grip"
+  }
+}

@@ -1,0 +1,5 @@
+{
+	"textures": {"particle": "create:block/bell_anim"},
+	"render_type": "minecraft:cutout",
+  "parent": "create:block/haunted_bell"
+}

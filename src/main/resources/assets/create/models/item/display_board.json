@@ -1,0 +1,4 @@
+{
+	"render_type": "minecraft:cutout",
+  "parent": "create:block/display_board/item"
+}

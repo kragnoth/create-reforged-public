@@ -1,0 +1,8 @@
+{
+  "values": [
+    "#c:buckets/honey",
+    "#c:buckets/chocolate",
+    "create:honey_bucket",
+    "create:chocolate_bucket"
+  ]
+}

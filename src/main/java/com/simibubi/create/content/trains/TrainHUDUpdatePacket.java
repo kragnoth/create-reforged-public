@@ -1,0 +1,117 @@
+package com.simibubi.create.content.trains;
+
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+import java.util.UUID;
+
+import org.jetbrains.annotations.Nullable;
+
+import com.mojang.datafixers.util.Function4;
+import com.simibubi.create.Create;
+import com.simibubi.create.content.trains.entity.Train;
+
+import io.netty.buffer.ByteBuf;
+import net.createmod.catnip.api.data.codec.stream.CatnipStreamCodecBuilders;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerPlayer;
+
+
+public abstract class TrainHUDUpdatePacket implements CustomPacketPayload {
+	protected final UUID trainId;
+
+	@Nullable
+	protected final Double throttle;
+	protected final double speed;
+	protected final int fuelTicks;
+
+	private TrainHUDUpdatePacket(UUID trainId, @Nullable Double throttle, double speed, int fuelTicks) {
+		this.trainId = trainId;
+		this.throttle = throttle;
+		this.speed = speed;
+		this.fuelTicks = fuelTicks;
+	}
+
+	private static <T extends TrainHUDUpdatePacket> StreamCodec<ByteBuf, T> codec(Function4<UUID, Double, Double, Integer, T> factory) {
+		return StreamCodec.composite(
+				UUIDUtil.STREAM_CODEC, packet -> packet.trainId,
+				CatnipStreamCodecBuilders.nullable(ByteBufCodecs.DOUBLE), packet -> packet.throttle,
+				ByteBufCodecs.DOUBLE, packet -> packet.speed,
+				ByteBufCodecs.VAR_INT, packet -> packet.fuelTicks,
+				factory
+		);
+	}
+
+	public static class Clientbound extends TrainHUDUpdatePacket {
+		public static final Type<Clientbound> TYPE = new Type<>(Create.asResource("s_train_hud"));
+		public static final StreamCodec<ByteBuf, Clientbound> STREAM_CODEC = codec(Clientbound::new);
+
+		public static void handle(Clientbound packet, IPayloadContext context) {
+			packet.handle((LocalPlayer) context.player());
+		}
+
+		public Clientbound(Train train) {
+			this(train.id, train.throttle, nonStalledSpeed(train), train.fuelTicks);
+		}
+
+		private Clientbound(UUID trainId, @Nullable Double throttle, double speed, int fuelTicks) {
+			super(trainId, throttle, speed, fuelTicks);
+		}
+
+		public void handle(LocalPlayer player) {
+			Train train = Create.RAILWAYS.sided(null).trains.get(trainId);
+			if (train == null)
+				return;
+
+			if (throttle != null) {
+				train.throttle = throttle;
+			}
+
+			train.speed = speed;
+			train.fuelTicks = fuelTicks;
+		}
+
+		@Override
+		public Type<? extends CustomPacketPayload> type() {
+			return TYPE;
+		}
+
+		private static double nonStalledSpeed(Train train) {
+			return train.speedBeforeStall == null ? train.speed : train.speedBeforeStall;
+		}
+	}
+
+	public static class Serverbound extends TrainHUDUpdatePacket {
+		public static final Type<Serverbound> TYPE = new Type<>(Create.asResource("c_train_hud"));
+		public static final StreamCodec<ByteBuf, Serverbound> STREAM_CODEC = codec(Serverbound::new);
+
+		public static void handle(Serverbound packet, IPayloadContext context) {
+			packet.handle((ServerPlayer) context.player());
+		}
+
+		public Serverbound(Train train, Double sendThrottle) {
+			this(train.id, sendThrottle, 0, 0);
+		}
+
+		private Serverbound(UUID trainId, @Nullable Double throttle, double speed, int fuelTicks) {
+			super(trainId, throttle, speed, fuelTicks);
+		}
+
+		public void handle(ServerPlayer player) {
+			Train train = Create.RAILWAYS.sided(player.level()).trains.get(trainId);
+			if (train == null)
+				return;
+
+			if (throttle != null)
+				train.throttle = throttle;
+		}
+
+		@Override
+		public Type<? extends CustomPacketPayload> type() {
+			return TYPE;
+		}
+	}
+
+}

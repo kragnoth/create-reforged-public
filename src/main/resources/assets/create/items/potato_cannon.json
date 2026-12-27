@@ -1,0 +1,6 @@
+{
+  "model": {
+    "type": "create:potato_cannon",
+    "model": "create:item/potato_cannon"
+  }
+}

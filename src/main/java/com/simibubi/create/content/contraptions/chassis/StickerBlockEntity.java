@@ -1,0 +1,102 @@
+package com.simibubi.create.content.contraptions.chassis;
+
+import java.util.List;
+
+import com.simibubi.create.AllBlocks;
+import com.simibubi.create.AllSoundEvents;
+import com.simibubi.create.content.contraptions.glue.SuperGlueEntity;
+import com.simibubi.create.content.contraptions.glue.SuperGlueItem;
+import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
+import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
+
+import com.simibubi.create.foundation.lib.animation.LerpedFloat;
+import com.simibubi.create.foundation.lib.animation.LerpedFloat.Chaser;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockState;
+
+import net.neoforged.api.distmarker.Dist;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+
+public class StickerBlockEntity extends SmartBlockEntity {
+
+	LerpedFloat piston;
+	boolean update;
+
+	public StickerBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
+		super(type, pos, state);
+		piston = LerpedFloat.linear();
+		update = false;
+	}
+
+
+	@Override
+	public void addBehaviours(List<BlockEntityBehaviour> behaviours) {
+	}
+
+	@Override
+	public void initialize() {
+		super.initialize();
+		if (!level.isClientSide())
+			return;
+		piston.startWithValue(isBlockStateExtended() ? 1 : 0);
+	}
+
+	public boolean isBlockStateExtended() {
+		BlockState blockState = getBlockState();
+		boolean extended = blockState.is(AllBlocks.STICKER.get()) && blockState.getValue(StickerBlock.EXTENDED);
+		return extended;
+	}
+
+	@Override
+	public void tick() {
+		super.tick();
+		if (!level.isClientSide())
+			return;
+		piston.tickChaser();
+
+		if (isAttachedToBlock() && piston.getValue(0) != piston.getValue() && piston.getValue() == 1) {
+			SuperGlueItem.spawnParticles(level, worldPosition, getBlockState().getValue(StickerBlock.FACING), true);
+			playSound(true);
+		}
+
+		if (!update)
+			return;
+		update = false;
+		int target = isBlockStateExtended() ? 1 : 0;
+		if (isAttachedToBlock() && target == 0 && piston.getChaseTarget() == 1)
+			playSound(false);
+		piston.chase(target, .4f, Chaser.LINEAR);
+
+	}
+
+	public boolean isAttachedToBlock() {
+		BlockState blockState = getBlockState();
+		if (!blockState.is(AllBlocks.STICKER.get()))
+			return false;
+		Direction direction = blockState.getValue(StickerBlock.FACING);
+		return SuperGlueEntity.isValidFace(level, worldPosition.relative(direction), direction.getOpposite());
+	}
+
+	@Override
+	protected void write(ValueOutput tag, boolean clientPacket) {
+		super.write(tag, clientPacket);
+	}
+
+	@Override
+	protected void read(ValueInput compound, boolean clientPacket) {
+		super.read(compound, clientPacket);
+		if (clientPacket)
+			update = true;
+	}
+
+	public void playSound(boolean attach) {
+		level.playLocalSound(worldPosition, AllSoundEvents.SLIME_ADDED.get(), SoundSource.BLOCKS, 0.35f, attach ? 0.75f : 0.2f, false);
+	}
+
+}

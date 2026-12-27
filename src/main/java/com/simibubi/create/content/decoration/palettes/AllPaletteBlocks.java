@@ -1,0 +1,249 @@
+package com.simibubi.create.content.decoration.palettes;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
+
+import com.simibubi.create.AllBlocks;
+import com.simibubi.create.AllItems;
+
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.RotatedPillarBlock;
+import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.WallBlock;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.material.MapColor;
+import net.neoforged.neoforge.registries.DeferredBlock;
+import net.neoforged.neoforge.registries.DeferredItem;
+
+public final class AllPaletteBlocks {
+
+	public static final List<DeferredItem<BlockItem>> ITEMS = new ArrayList<>();
+	private static final Map<String, DeferredBlock<? extends Block>> BY_ID = new LinkedHashMap<>();
+
+	public enum Stone {
+		ASURINE(() -> Blocks.DEEPSLATE, 1.25f, MapColor.COLOR_BLUE),
+		CRIMSITE(() -> Blocks.DEEPSLATE, 1.25f, MapColor.COLOR_RED),
+		LIMESTONE(() -> Blocks.SANDSTONE, 1.25f, MapColor.SAND),
+		OCHRUM(() -> Blocks.CALCITE, 1.25f, MapColor.TERRACOTTA_YELLOW),
+		SCORIA(() -> Blocks.BLACKSTONE, -1f, MapColor.COLOR_BROWN),
+		SCORCHIA(() -> Blocks.BLACKSTONE, -1f, MapColor.TERRACOTTA_GRAY),
+		VERIDIUM(() -> Blocks.TUFF, 1.25f, MapColor.WARPED_NYLIUM);
+
+		final Supplier<Block> vanilla;
+		final float destroyTime;
+		final MapColor color;
+
+		Stone(Supplier<Block> vanilla, float destroyTime, MapColor color) {
+			this.vanilla = vanilla;
+			this.destroyTime = destroyTime;
+			this.color = color;
+		}
+	}
+
+	public static DeferredBlock<? extends Block> get(String id) {
+		return BY_ID.get(id);
+	}
+
+	public static void init() {}
+
+	private static <B extends Block> DeferredBlock<B> add(String id, DeferredBlock<B> block) {
+		BY_ID.put(id, block);
+		ITEMS.add(AllItems.ITEMS.registerSimpleBlockItem(block));
+		return block;
+	}
+
+	private static DeferredBlock<Block> base(Stone stone, String id) {
+		return add(id, AllBlocks.BLOCKS.registerBlock(id, Block::new, () -> {
+			BlockBehaviour.Properties p = BlockBehaviour.Properties.ofFullCopy(stone.vanilla.get());
+			if (stone.destroyTime > 0)
+				p.destroyTime(stone.destroyTime);
+			return p.mapColor(stone.color);
+		}));
+	}
+
+	private static DeferredBlock<Block> cube(DeferredBlock<Block> parent, String id) {
+		return add(id, AllBlocks.BLOCKS.registerBlock(id, Block::new,
+			() -> BlockBehaviour.Properties.ofFullCopy(parent.get())));
+	}
+
+	private static void pillar(DeferredBlock<Block> parent, String id) {
+		add(id, AllBlocks.BLOCKS.registerBlock(id, RotatedPillarBlock::new,
+			() -> BlockBehaviour.Properties.ofFullCopy(parent.get())));
+	}
+
+	private static void stairs(DeferredBlock<Block> parent, String id) {
+		add(id, AllBlocks.BLOCKS.registerBlock(id,
+			p -> new StairBlock(parent.get().defaultBlockState(), p),
+			() -> BlockBehaviour.Properties.ofFullCopy(parent.get())));
+	}
+
+	private static void slab(DeferredBlock<Block> parent, String id) {
+		add(id, AllBlocks.BLOCKS.registerBlock(id, SlabBlock::new,
+			() -> BlockBehaviour.Properties.ofFullCopy(parent.get())));
+	}
+
+	private static void wall(DeferredBlock<Block> parent, String id) {
+		add(id, AllBlocks.BLOCKS.registerBlock(id, WallBlock::new,
+			() -> BlockBehaviour.Properties.ofFullCopy(parent.get())
+				.forceSolidOn()));
+	}
+
+	static {
+		{
+			DeferredBlock<Block> root = base(Stone.ASURINE, "asurine");
+			DeferredBlock<Block> cut_asurine = cube(root, "cut_asurine");
+			stairs(cut_asurine, "cut_asurine_stairs");
+			slab(cut_asurine, "cut_asurine_slab");
+			wall(cut_asurine, "cut_asurine_wall");
+			DeferredBlock<Block> polished_cut_asurine = cube(root, "polished_cut_asurine");
+			stairs(polished_cut_asurine, "polished_cut_asurine_stairs");
+			slab(polished_cut_asurine, "polished_cut_asurine_slab");
+			wall(polished_cut_asurine, "polished_cut_asurine_wall");
+			DeferredBlock<Block> cut_asurine_bricks = cube(root, "cut_asurine_bricks");
+			stairs(cut_asurine_bricks, "cut_asurine_brick_stairs");
+			slab(cut_asurine_bricks, "cut_asurine_brick_slab");
+			wall(cut_asurine_bricks, "cut_asurine_brick_wall");
+			DeferredBlock<Block> small_asurine_bricks = cube(root, "small_asurine_bricks");
+			stairs(small_asurine_bricks, "small_asurine_brick_stairs");
+			slab(small_asurine_bricks, "small_asurine_brick_slab");
+			wall(small_asurine_bricks, "small_asurine_brick_wall");
+			DeferredBlock<Block> layered_asurine = cube(root, "layered_asurine");
+			pillar(root, "asurine_pillar");
+		}
+		{
+			DeferredBlock<Block> root = base(Stone.CRIMSITE, "crimsite");
+			DeferredBlock<Block> cut_crimsite = cube(root, "cut_crimsite");
+			stairs(cut_crimsite, "cut_crimsite_stairs");
+			slab(cut_crimsite, "cut_crimsite_slab");
+			wall(cut_crimsite, "cut_crimsite_wall");
+			DeferredBlock<Block> polished_cut_crimsite = cube(root, "polished_cut_crimsite");
+			stairs(polished_cut_crimsite, "polished_cut_crimsite_stairs");
+			slab(polished_cut_crimsite, "polished_cut_crimsite_slab");
+			wall(polished_cut_crimsite, "polished_cut_crimsite_wall");
+			DeferredBlock<Block> cut_crimsite_bricks = cube(root, "cut_crimsite_bricks");
+			stairs(cut_crimsite_bricks, "cut_crimsite_brick_stairs");
+			slab(cut_crimsite_bricks, "cut_crimsite_brick_slab");
+			wall(cut_crimsite_bricks, "cut_crimsite_brick_wall");
+			DeferredBlock<Block> small_crimsite_bricks = cube(root, "small_crimsite_bricks");
+			stairs(small_crimsite_bricks, "small_crimsite_brick_stairs");
+			slab(small_crimsite_bricks, "small_crimsite_brick_slab");
+			wall(small_crimsite_bricks, "small_crimsite_brick_wall");
+			DeferredBlock<Block> layered_crimsite = cube(root, "layered_crimsite");
+			pillar(root, "crimsite_pillar");
+		}
+		{
+			DeferredBlock<Block> root = base(Stone.LIMESTONE, "limestone");
+			DeferredBlock<Block> cut_limestone = cube(root, "cut_limestone");
+			stairs(cut_limestone, "cut_limestone_stairs");
+			slab(cut_limestone, "cut_limestone_slab");
+			wall(cut_limestone, "cut_limestone_wall");
+			DeferredBlock<Block> polished_cut_limestone = cube(root, "polished_cut_limestone");
+			stairs(polished_cut_limestone, "polished_cut_limestone_stairs");
+			slab(polished_cut_limestone, "polished_cut_limestone_slab");
+			wall(polished_cut_limestone, "polished_cut_limestone_wall");
+			DeferredBlock<Block> cut_limestone_bricks = cube(root, "cut_limestone_bricks");
+			stairs(cut_limestone_bricks, "cut_limestone_brick_stairs");
+			slab(cut_limestone_bricks, "cut_limestone_brick_slab");
+			wall(cut_limestone_bricks, "cut_limestone_brick_wall");
+			DeferredBlock<Block> small_limestone_bricks = cube(root, "small_limestone_bricks");
+			stairs(small_limestone_bricks, "small_limestone_brick_stairs");
+			slab(small_limestone_bricks, "small_limestone_brick_slab");
+			wall(small_limestone_bricks, "small_limestone_brick_wall");
+			DeferredBlock<Block> layered_limestone = cube(root, "layered_limestone");
+			pillar(root, "limestone_pillar");
+		}
+		{
+			DeferredBlock<Block> root = base(Stone.OCHRUM, "ochrum");
+			DeferredBlock<Block> cut_ochrum = cube(root, "cut_ochrum");
+			stairs(cut_ochrum, "cut_ochrum_stairs");
+			slab(cut_ochrum, "cut_ochrum_slab");
+			wall(cut_ochrum, "cut_ochrum_wall");
+			DeferredBlock<Block> polished_cut_ochrum = cube(root, "polished_cut_ochrum");
+			stairs(polished_cut_ochrum, "polished_cut_ochrum_stairs");
+			slab(polished_cut_ochrum, "polished_cut_ochrum_slab");
+			wall(polished_cut_ochrum, "polished_cut_ochrum_wall");
+			DeferredBlock<Block> cut_ochrum_bricks = cube(root, "cut_ochrum_bricks");
+			stairs(cut_ochrum_bricks, "cut_ochrum_brick_stairs");
+			slab(cut_ochrum_bricks, "cut_ochrum_brick_slab");
+			wall(cut_ochrum_bricks, "cut_ochrum_brick_wall");
+			DeferredBlock<Block> small_ochrum_bricks = cube(root, "small_ochrum_bricks");
+			stairs(small_ochrum_bricks, "small_ochrum_brick_stairs");
+			slab(small_ochrum_bricks, "small_ochrum_brick_slab");
+			wall(small_ochrum_bricks, "small_ochrum_brick_wall");
+			DeferredBlock<Block> layered_ochrum = cube(root, "layered_ochrum");
+			pillar(root, "ochrum_pillar");
+		}
+		{
+			DeferredBlock<Block> root = base(Stone.SCORIA, "scoria");
+			DeferredBlock<Block> cut_scoria = cube(root, "cut_scoria");
+			stairs(cut_scoria, "cut_scoria_stairs");
+			slab(cut_scoria, "cut_scoria_slab");
+			wall(cut_scoria, "cut_scoria_wall");
+			DeferredBlock<Block> polished_cut_scoria = cube(root, "polished_cut_scoria");
+			stairs(polished_cut_scoria, "polished_cut_scoria_stairs");
+			slab(polished_cut_scoria, "polished_cut_scoria_slab");
+			wall(polished_cut_scoria, "polished_cut_scoria_wall");
+			DeferredBlock<Block> cut_scoria_bricks = cube(root, "cut_scoria_bricks");
+			stairs(cut_scoria_bricks, "cut_scoria_brick_stairs");
+			slab(cut_scoria_bricks, "cut_scoria_brick_slab");
+			wall(cut_scoria_bricks, "cut_scoria_brick_wall");
+			DeferredBlock<Block> small_scoria_bricks = cube(root, "small_scoria_bricks");
+			stairs(small_scoria_bricks, "small_scoria_brick_stairs");
+			slab(small_scoria_bricks, "small_scoria_brick_slab");
+			wall(small_scoria_bricks, "small_scoria_brick_wall");
+			DeferredBlock<Block> layered_scoria = cube(root, "layered_scoria");
+			pillar(root, "scoria_pillar");
+		}
+		{
+			DeferredBlock<Block> root = base(Stone.SCORCHIA, "scorchia");
+			DeferredBlock<Block> cut_scorchia = cube(root, "cut_scorchia");
+			stairs(cut_scorchia, "cut_scorchia_stairs");
+			slab(cut_scorchia, "cut_scorchia_slab");
+			wall(cut_scorchia, "cut_scorchia_wall");
+			DeferredBlock<Block> polished_cut_scorchia = cube(root, "polished_cut_scorchia");
+			stairs(polished_cut_scorchia, "polished_cut_scorchia_stairs");
+			slab(polished_cut_scorchia, "polished_cut_scorchia_slab");
+			wall(polished_cut_scorchia, "polished_cut_scorchia_wall");
+			DeferredBlock<Block> cut_scorchia_bricks = cube(root, "cut_scorchia_bricks");
+			stairs(cut_scorchia_bricks, "cut_scorchia_brick_stairs");
+			slab(cut_scorchia_bricks, "cut_scorchia_brick_slab");
+			wall(cut_scorchia_bricks, "cut_scorchia_brick_wall");
+			DeferredBlock<Block> small_scorchia_bricks = cube(root, "small_scorchia_bricks");
+			stairs(small_scorchia_bricks, "small_scorchia_brick_stairs");
+			slab(small_scorchia_bricks, "small_scorchia_brick_slab");
+			wall(small_scorchia_bricks, "small_scorchia_brick_wall");
+			DeferredBlock<Block> layered_scorchia = cube(root, "layered_scorchia");
+			pillar(root, "scorchia_pillar");
+		}
+		{
+			DeferredBlock<Block> root = base(Stone.VERIDIUM, "veridium");
+			DeferredBlock<Block> cut_veridium = cube(root, "cut_veridium");
+			stairs(cut_veridium, "cut_veridium_stairs");
+			slab(cut_veridium, "cut_veridium_slab");
+			wall(cut_veridium, "cut_veridium_wall");
+			DeferredBlock<Block> polished_cut_veridium = cube(root, "polished_cut_veridium");
+			stairs(polished_cut_veridium, "polished_cut_veridium_stairs");
+			slab(polished_cut_veridium, "polished_cut_veridium_slab");
+			wall(polished_cut_veridium, "polished_cut_veridium_wall");
+			DeferredBlock<Block> cut_veridium_bricks = cube(root, "cut_veridium_bricks");
+			stairs(cut_veridium_bricks, "cut_veridium_brick_stairs");
+			slab(cut_veridium_bricks, "cut_veridium_brick_slab");
+			wall(cut_veridium_bricks, "cut_veridium_brick_wall");
+			DeferredBlock<Block> small_veridium_bricks = cube(root, "small_veridium_bricks");
+			stairs(small_veridium_bricks, "small_veridium_brick_stairs");
+			slab(small_veridium_bricks, "small_veridium_brick_slab");
+			wall(small_veridium_bricks, "small_veridium_brick_wall");
+			DeferredBlock<Block> layered_veridium = cube(root, "layered_veridium");
+			pillar(root, "veridium_pillar");
+		}
+	}
+
+	private AllPaletteBlocks() {}
+
+}

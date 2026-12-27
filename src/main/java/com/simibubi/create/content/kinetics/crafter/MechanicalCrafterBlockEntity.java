@@ -1,0 +1,621 @@
+package com.simibubi.create.content.kinetics.crafter;
+
+import com.simibubi.create.foundation.advancement.AllAdvancements;
+import static com.simibubi.create.content.kinetics.base.HorizontalKineticBlock.HORIZONTAL_FACING;
+
+import java.util.ArrayList;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.Map.Entry;
+
+import org.apache.commons.lang3.tuple.Pair;
+import org.jspecify.annotations.Nullable;
+
+import com.simibubi.create.AllBlockEntityTypes;
+import com.simibubi.create.AllBlocks;
+import com.simibubi.create.AllItems;
+import com.simibubi.create.AllSoundEvents;
+import com.simibubi.create.api.contraption.transformable.TransformableBlockEntity;
+import com.simibubi.create.content.contraptions.StructureTransform;
+import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
+import com.simibubi.create.content.kinetics.belt.behaviour.DirectBeltInputBehaviour;
+import com.simibubi.create.content.kinetics.crafter.ConnectedInputHandler.ConnectedInput;
+import com.simibubi.create.content.kinetics.crafter.RecipeGridHandler.GroupedItems;
+import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
+import com.simibubi.create.foundation.blockEntity.behaviour.edgeInteraction.EdgeInteractionBehaviour;
+import com.simibubi.create.foundation.blockEntity.behaviour.inventory.InvManipulationBehaviour;
+import com.simibubi.create.foundation.item.SmartInventory;
+
+import net.createmod.catnip.api.data.Iterate;
+import net.createmod.catnip.api.math.BlockFace;
+import net.createmod.catnip.api.math.Pointing;
+import net.createmod.catnip.api.math.VecHelper;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ItemParticleOption;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+import net.neoforged.neoforge.common.Tags.Items;
+import net.neoforged.neoforge.transfer.DelegatingResourceHandler;
+import net.neoforged.neoforge.transfer.EmptyResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+
+public class MechanicalCrafterBlockEntity extends KineticBlockEntity implements TransformableBlockEntity {
+
+	enum Phase {
+		IDLE, ACCEPTING, ASSEMBLING, EXPORTING, WAITING, CRAFTING, INSERTING;
+	}
+
+	public static class Inventory extends SmartInventory {
+
+		private MechanicalCrafterBlockEntity blockEntity;
+
+		public Inventory(MechanicalCrafterBlockEntity blockEntity) {
+			super(1, blockEntity, 1, false);
+			this.blockEntity = blockEntity;
+			forbidExtraction();
+			whenContentsChanged(slot -> {
+				if (getStackInSlot(slot).isEmpty())
+					return;
+				if (blockEntity.phase == Phase.IDLE)
+					blockEntity.checkCompletedRecipe(false);
+			});
+		}
+
+		@Override
+		public int insert(int index, ItemResource resource, int amount, TransactionContext transaction) {
+			if (blockEntity.phase != Phase.IDLE || blockEntity.covered)
+				return 0;
+			return super.insert(index, resource, amount, transaction);
+		}
+
+		@Override
+		protected void onContentsChanged(int index, ItemStack previousContents) {
+			Level level = blockEntity.getLevel();
+			if (level != null && !level.isClientSide() && previousContents.isEmpty() && !getResource(index).isEmpty())
+				level.playSound(null, blockEntity.getBlockPos(), SoundEvents.ITEM_FRAME_ADD_ITEM, SoundSource.BLOCKS, .25f,
+					.5f);
+			super.onContentsChanged(index, previousContents);
+		}
+
+	}
+
+	protected Inventory inventory;
+	protected GroupedItems groupedItems = new GroupedItems();
+	protected ConnectedInput input = new ConnectedInput();
+	@Nullable
+	protected ResourceHandler<ItemResource> invCap;
+	private List<MechanicalCrafterBlockEntity> linkedCrafters = List.of();
+	private final ResourceHandler<ItemResource> groupCapability =
+		new DelegatingResourceHandler<>(this::getInvCapability);
+	protected boolean reRender;
+	protected Phase phase;
+	protected int countDown;
+	protected boolean covered;
+	protected boolean wasPoweredBefore;
+
+	protected GroupedItems groupedItemsBeforeCraft;
+	private InvManipulationBehaviour inserting;
+	private EdgeInteractionBehaviour connectivity;
+
+	private ItemStack scriptedResult = ItemStack.EMPTY;
+
+	public MechanicalCrafterBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
+		super(type, pos, state);
+		setLazyTickRate(20);
+		phase = Phase.IDLE;
+		groupedItemsBeforeCraft = new GroupedItems();
+		inventory = new Inventory(this);
+
+		wasPoweredBefore = true;
+	}
+
+	public static void registerCapabilities(RegisterCapabilitiesEvent event) {
+		event.registerBlockEntity(
+				Capabilities.Item.BLOCK,
+				AllBlockEntityTypes.MECHANICAL_CRAFTER.get(),
+				(be, context) -> be.groupCapability
+		);
+	}
+
+	protected ResourceHandler<ItemResource> getInvCapability() {
+		if (invCap != null && allCraftersPresent())
+			return invCap;
+		invCap = null;
+		List<MechanicalCrafterBlockEntity> crafters = findLinkedCrafters();
+		if (crafters == null)
+			return EmptyResourceHandler.instance();
+		linkedCrafters = crafters;
+		invCap = input.getItemHandler(getLevel(), getBlockPos());
+		return invCap;
+	}
+
+	private boolean allCraftersPresent() {
+		for (MechanicalCrafterBlockEntity crafter : linkedCrafters)
+			if (crafter.isRemoved())
+				return false;
+		return true;
+	}
+
+	private @Nullable List<MechanicalCrafterBlockEntity> findLinkedCrafters() {
+		MechanicalCrafterBlockEntity controller = this;
+		if (!input.isController) {
+			controller = loadedCrafter(getBlockPos().offset(input.data.get(0)));
+			if (controller == null)
+				return null;
+		}
+		List<MechanicalCrafterBlockEntity> crafters = new ArrayList<>();
+		crafters.add(controller);
+		for (BlockPos offset : controller.input.data) {
+			MechanicalCrafterBlockEntity crafter = loadedCrafter(controller.getBlockPos()
+				.offset(offset));
+			if (crafter == null)
+				return null;
+			crafters.add(crafter);
+		}
+		return crafters;
+	}
+
+	private @Nullable MechanicalCrafterBlockEntity loadedCrafter(BlockPos pos) {
+		return level.isLoaded(pos) ? CrafterHelper.getCrafter(level, pos) : null;
+	}
+
+	@Override
+	public void addBehaviours(List<BlockEntityBehaviour> behaviours) {
+		super.addBehaviours(behaviours);
+		inserting = new InvManipulationBehaviour(this, this::getTargetFace);
+		connectivity = new EdgeInteractionBehaviour(this, ConnectedInputHandler::toggleConnection)
+			.connectivity(ConnectedInputHandler::shouldConnect)
+			.require(item -> item.builtInRegistryHolder().is(Items.TOOLS_WRENCH));
+		behaviours.add(inserting);
+		behaviours.add(connectivity);
+		registerAwardables(behaviours, AllAdvancements.CRAFTER, AllAdvancements.CRAFTER_LAZY);
+	}
+
+	@Override
+	public void onSpeedChanged(float previousSpeed) {
+		super.onSpeedChanged(previousSpeed);
+		if (getSpeed() == 0)
+			return;
+		award(AllAdvancements.CRAFTER);
+		if (Math.abs(getSpeed()) < 5)
+			award(AllAdvancements.CRAFTER_LAZY);
+	}
+
+	public BlockFace getTargetFace(Level world, BlockPos pos, BlockState state) {
+		return new BlockFace(pos, MechanicalCrafterBlock.getTargetDirection(state));
+	}
+
+	public Direction getTargetDirection() {
+		return MechanicalCrafterBlock.getTargetDirection(getBlockState());
+	}
+
+	public void setScriptedResult(ItemStack scriptedResult) {
+		this.scriptedResult = scriptedResult;
+	}
+
+	@Override
+	public void writeSafe(ValueOutput output) {
+		super.writeSafe(output);
+		input.write(output.child("ConnectedInput"));
+	}
+
+	@Override
+	public void write(ValueOutput compound, boolean clientPacket) {
+		inventory.serialize(compound.child("Inventory"));
+
+		input.write(compound.child("ConnectedInput"));
+		groupedItems.write(compound.child("GroupedItems"));
+
+		compound.putString("Phase", phase.name());
+		compound.putInt("CountDown", countDown);
+		compound.putBoolean("Cover", covered);
+
+		super.write(compound, clientPacket);
+
+		if (clientPacket && reRender) {
+			compound.putBoolean("Redraw", true);
+			reRender = false;
+		}
+	}
+
+	@Override
+	protected void read(ValueInput compound, boolean clientPacket) {
+		Phase phaseBefore = phase;
+		GroupedItems before = this.groupedItems;
+
+		inventory.deserialize(compound.childOrEmpty("Inventory"));
+		input.read(compound.childOrEmpty("ConnectedInput"));
+		groupedItems = GroupedItems.read(compound.childOrEmpty("GroupedItems"));
+		phase = Phase.IDLE;
+		String name = compound.getStringOr("Phase", "");
+		for (Phase phase : Phase.values())
+			if (phase.name()
+				.equals(name))
+				this.phase = phase;
+		countDown = compound.getIntOr("CountDown", 0);
+		covered = compound.getBooleanOr("Cover", false);
+		super.read(compound, clientPacket);
+		if (!clientPacket)
+			return;
+		if (compound.getBooleanOr("Redraw", false) && level != null)
+			level.sendBlockUpdated(getBlockPos(), getBlockState(), getBlockState(), 16);
+		if (phaseBefore != phase && phase == Phase.CRAFTING)
+			groupedItemsBeforeCraft = before;
+		if (phaseBefore == Phase.EXPORTING && phase == Phase.WAITING) {
+			if (before.onlyEmptyItems())
+				return;
+			Direction facing = getBlockState().getValue(MechanicalCrafterBlock.HORIZONTAL_FACING);
+			Vec3 vec = Vec3.atLowerCornerOf(facing.getUnitVec3i())
+				.scale(.75)
+				.add(VecHelper.getCenterOf(worldPosition));
+			Direction targetDirection = MechanicalCrafterBlock.getTargetDirection(getBlockState());
+			vec = vec.add(Vec3.atLowerCornerOf(targetDirection.getUnitVec3i())
+				.scale(1));
+			level.addParticle(ParticleTypes.CRIT, vec.x, vec.y, vec.z, 0, 0, 0);
+		}
+	}
+
+	@Override
+	public void preRemoveSideEffects(BlockPos pos, BlockState oldState) {
+		if (covered)
+			Block.popResource(level, pos, new ItemStack(AllItems.CRAFTER_SLOT_COVER.get()));
+		ejectWholeGrid();
+
+		for (Direction direction : Iterate.directions) {
+			if (direction.getAxis() == oldState.getValue(HORIZONTAL_FACING)
+				.getAxis())
+				continue;
+			BlockPos otherPos = pos.relative(direction);
+			ConnectedInput otherInput = CrafterHelper.getInput(level, otherPos);
+			if (otherInput == null)
+				continue;
+			if (pos.offset(input.data.get(0))
+				.equals(otherPos.offset(otherInput.data.get(0))))
+				ConnectedInputHandler.toggleConnection(level, pos, otherPos);
+		}
+		super.preRemoveSideEffects(pos, oldState);
+	}
+
+	@Override
+	public void invalidate() {
+		super.invalidate();
+		invalidateCapabilities();
+	}
+
+	public int getCountDownSpeed() {
+		if (getSpeed() == 0)
+			return 0;
+		return Mth.clamp((int) Math.abs(getSpeed()), 4, 250);
+	}
+
+	@Override
+	public void tick() {
+		super.tick();
+
+		if (phase == Phase.ACCEPTING)
+			return;
+
+		boolean onClient = level.isClientSide();
+		boolean runLogic = !onClient || isVirtual();
+
+		if (wasPoweredBefore != level.hasNeighborSignal(worldPosition)) {
+			wasPoweredBefore = level.hasNeighborSignal(worldPosition);
+			if (wasPoweredBefore) {
+				if (!runLogic)
+					return;
+				checkCompletedRecipe(true);
+			}
+		}
+
+		if (phase == Phase.ASSEMBLING) {
+			countDown -= getCountDownSpeed();
+			if (countDown < 0) {
+				countDown = 0;
+				if (!runLogic)
+					return;
+				if (RecipeGridHandler.getTargetingCrafter(this) != null) {
+					phase = Phase.EXPORTING;
+					countDown = groupedItems.onlyEmptyItems() ? 0 : 1000;
+					sendData();
+					return;
+				}
+
+				ItemStack result =
+					isVirtual() ? scriptedResult : RecipeGridHandler.tryToApplyRecipe(level, groupedItems);
+
+				if (result != null) {
+					List<ItemStack> containers = new ArrayList<>();
+					groupedItems.grid.values()
+						.forEach(stack -> {
+							ItemStackTemplate remainder = stack.getCraftingRemainder();
+							if (remainder != null)
+								containers.add(remainder.create());
+						});
+
+					groupedItems = new GroupedItems(result);
+					for (int i = 0; i < containers.size(); i++) {
+						ItemStack stack = containers.get(i);
+						GroupedItems container = new GroupedItems();
+						container.grid.put(Pair.of(i, 0), stack);
+						container.mergeOnto(groupedItems, Pointing.LEFT);
+					}
+
+					phase = Phase.CRAFTING;
+					countDown = 2000;
+					sendData();
+					return;
+				}
+				ejectWholeGrid();
+				return;
+			}
+		}
+
+		if (phase == Phase.EXPORTING) {
+			countDown -= getCountDownSpeed();
+
+			if (countDown < 0) {
+				countDown = 0;
+				if (!runLogic)
+					return;
+
+				MechanicalCrafterBlockEntity targetingCrafter = RecipeGridHandler.getTargetingCrafter(this);
+				if (targetingCrafter == null) {
+					ejectWholeGrid();
+					return;
+				}
+
+				boolean empty = groupedItems.onlyEmptyItems();
+				Pointing pointing = getBlockState().getValue(MechanicalCrafterBlock.POINTING);
+				groupedItems.mergeOnto(targetingCrafter.groupedItems, pointing);
+				groupedItems = new GroupedItems();
+
+				float pitch = targetingCrafter.groupedItems.grid.size() * 1 / 16f + .5f;
+
+				if (!empty)
+					AllSoundEvents.CRAFTER_CLICK.playOnServer(level, worldPosition, 1, pitch);
+
+				phase = Phase.WAITING;
+				countDown = 0;
+				sendData();
+				targetingCrafter.continueIfAllPrecedingFinished();
+				targetingCrafter.sendData();
+				return;
+			}
+		}
+
+		if (phase == Phase.CRAFTING) {
+
+			if (onClient) {
+				Direction facing = getBlockState().getValue(MechanicalCrafterBlock.HORIZONTAL_FACING);
+				float progress = countDown / 2000f;
+				Vec3 facingVec = Vec3.atLowerCornerOf(facing.getUnitVec3i());
+				Vec3 vec = facingVec.scale(.65)
+					.add(VecHelper.getCenterOf(worldPosition));
+				Vec3 offset = VecHelper.offsetRandomly(Vec3.ZERO, level.getRandom(), .125f)
+					.multiply(VecHelper.axisAlingedPlaneOf(facingVec))
+					.normalize()
+					.scale(progress * .5f)
+					.add(vec);
+				if (progress > .5f)
+					level.addParticle(ParticleTypes.CRIT, offset.x, offset.y, offset.z, 0, 0, 0);
+
+				if (!groupedItemsBeforeCraft.grid.isEmpty() && progress < .5f) {
+					if (groupedItems.grid.containsKey(Pair.of(0, 0))) {
+						ItemStack stack = groupedItems.grid.get(Pair.of(0, 0));
+						groupedItemsBeforeCraft = new GroupedItems();
+
+						for (int i = 0; i < 10; i++) {
+							Vec3 randVec = VecHelper.offsetRandomly(Vec3.ZERO, level.getRandom(), .125f)
+								.multiply(VecHelper.axisAlingedPlaneOf(facingVec))
+								.normalize()
+								.scale(.25f);
+							Vec3 offset2 = randVec.add(vec);
+							randVec = randVec.scale(.35f);
+							level.addParticle(new ItemParticleOption(ParticleTypes.ITEM, ItemStackTemplate.fromNonEmptyStack(stack)), offset2.x, offset2.y,
+								offset2.z, randVec.x, randVec.y, randVec.z);
+						}
+					}
+				}
+			}
+
+			int prev = countDown;
+			countDown -= getCountDownSpeed();
+
+			if (countDown < 1000 && prev >= 1000) {
+				AllSoundEvents.CRAFTER_CLICK.playOnServer(level, worldPosition, 1, 2);
+				AllSoundEvents.CRAFTER_CRAFT.playOnServer(level, worldPosition);
+			}
+
+			if (countDown < 0) {
+				countDown = 0;
+				if (!runLogic)
+					return;
+				tryInsert();
+				return;
+			}
+		}
+
+		if (phase == Phase.INSERTING) {
+			if (runLogic && isTargetingBelt())
+				tryInsert();
+			return;
+		}
+	}
+
+	protected boolean isTargetingBelt() {
+		DirectBeltInputBehaviour behaviour = getTargetingBelt();
+		return behaviour != null && behaviour.canInsertFromSide(getTargetDirection());
+	}
+
+	protected DirectBeltInputBehaviour getTargetingBelt() {
+		BlockPos targetPos = worldPosition.relative(getTargetDirection());
+		return BlockEntityBehaviour.get(level, targetPos, DirectBeltInputBehaviour.TYPE);
+	}
+
+	public void tryInsert() {
+		if (!inserting.hasInventory() && !isTargetingBelt()) {
+			ejectWholeGrid();
+			return;
+		}
+
+		boolean chagedPhase = phase != Phase.INSERTING;
+		final List<Pair<Integer, Integer>> inserted = new LinkedList<>();
+
+		DirectBeltInputBehaviour behaviour = getTargetingBelt();
+		for (Entry<Pair<Integer, Integer>, ItemStack> entry : groupedItems.grid.entrySet()) {
+			Pair<Integer, Integer> pair = entry.getKey();
+			ItemStack stack = entry.getValue();
+			BlockFace face = getTargetFace(level, worldPosition, getBlockState());
+
+			ItemStack remainder = behaviour == null ? inserting.insert(stack.copy())
+				: behaviour.handleInsertion(stack, face.getFace(), false);
+			if (!remainder.isEmpty()) {
+				stack.setCount(remainder.getCount());
+				continue;
+			}
+
+			inserted.add(pair);
+		}
+
+		inserted.forEach(groupedItems.grid::remove);
+		if (groupedItems.grid.isEmpty())
+			ejectWholeGrid();
+		else
+			phase = Phase.INSERTING;
+		if (!inserted.isEmpty() || chagedPhase)
+			sendData();
+	}
+
+	public void ejectWholeGrid() {
+		List<MechanicalCrafterBlockEntity> chain = RecipeGridHandler.getAllCraftersOfChain(this);
+		if (chain == null)
+			return;
+		chain.forEach(MechanicalCrafterBlockEntity::eject);
+	}
+
+	public void eject() {
+		BlockState blockState = getBlockState();
+		boolean present = blockState.is(AllBlocks.MECHANICAL_CRAFTER.get());
+		Vec3 vec = present ? Vec3.atLowerCornerOf(blockState.getValue(HORIZONTAL_FACING)
+			.getUnitVec3i())
+			.scale(.75f) : Vec3.ZERO;
+		Vec3 ejectPos = VecHelper.getCenterOf(worldPosition)
+			.add(vec);
+		groupedItems.grid.forEach((pair, stack) -> dropItem(ejectPos, stack));
+		if (!inventory.getStackInSlot(0)
+			.isEmpty())
+			dropItem(ejectPos, inventory.getStackInSlot(0));
+		phase = Phase.IDLE;
+		groupedItems = new GroupedItems();
+		inventory.setStackInSlot(0, ItemStack.EMPTY);
+		sendData();
+	}
+
+	public void dropItem(Vec3 ejectPos, ItemStack stack) {
+		ItemEntity itemEntity = new ItemEntity(level, ejectPos.x, ejectPos.y, ejectPos.z, stack);
+		itemEntity.setDefaultPickUpDelay();
+		level.addFreshEntity(itemEntity);
+	}
+
+	@Override
+	public void lazyTick() {
+		super.lazyTick();
+		if (level.isClientSide() && !isVirtual())
+			return;
+		if (phase == Phase.IDLE && craftingItemPresent())
+			checkCompletedRecipe(false);
+		if (phase == Phase.INSERTING)
+			tryInsert();
+	}
+
+	public boolean craftingItemPresent() {
+		return !inventory.getStackInSlot(0)
+			.isEmpty();
+	}
+
+	public boolean craftingItemOrCoverPresent() {
+		return !inventory.getStackInSlot(0)
+			.isEmpty() || covered;
+	}
+
+	public void checkCompletedRecipe(boolean poweredStart) {
+		if (getSpeed() == 0)
+			return;
+		if (level.isClientSide() && !isVirtual())
+			return;
+		List<MechanicalCrafterBlockEntity> chain = RecipeGridHandler.getAllCraftersOfChainIf(this,
+			poweredStart ? MechanicalCrafterBlockEntity::craftingItemPresent
+				: MechanicalCrafterBlockEntity::craftingItemOrCoverPresent,
+			poweredStart);
+		if (chain == null)
+			return;
+		chain.forEach(MechanicalCrafterBlockEntity::begin);
+	}
+
+	protected void begin() {
+		phase = Phase.ACCEPTING;
+		groupedItems = new GroupedItems(inventory.getStackInSlot(0));
+		inventory.setStackInSlot(0, ItemStack.EMPTY);
+		if (RecipeGridHandler.getPrecedingCrafters(this)
+			.isEmpty()) {
+			phase = Phase.ASSEMBLING;
+			countDown = 1;
+		}
+		sendData();
+	}
+
+	protected void continueIfAllPrecedingFinished() {
+		List<MechanicalCrafterBlockEntity> preceding = RecipeGridHandler.getPrecedingCrafters(this);
+		if (preceding == null) {
+			ejectWholeGrid();
+			return;
+		}
+
+		for (MechanicalCrafterBlockEntity blockEntity : preceding)
+			if (blockEntity.phase != Phase.WAITING)
+				return;
+
+		phase = Phase.ASSEMBLING;
+		countDown = 1;
+	}
+
+	public void connectivityChanged() {
+		reRender = true;
+		sendData();
+		invCap = null;
+		invalidateCapabilities();
+	}
+
+	public Inventory getInventory() {
+		return inventory;
+	}
+
+	public ConnectedInput getInput() {
+		return input;
+	}
+
+	@Override
+	public void transform(BlockEntity be, StructureTransform transform) {
+		input.data.replaceAll(transform::applyWithoutOffset);
+		notifyUpdate();
+	}
+}

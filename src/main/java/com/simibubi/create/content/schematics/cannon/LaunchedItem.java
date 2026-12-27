@@ -1,0 +1,255 @@
+package com.simibubi.create.content.schematics.cannon;
+
+import java.util.Arrays;
+import java.util.Optional;
+
+import com.simibubi.create.AllBlocks;
+import com.simibubi.create.content.kinetics.belt.BeltBlock;
+import com.simibubi.create.content.kinetics.belt.BeltBlockEntity;
+import com.simibubi.create.content.kinetics.belt.BeltBlockEntity.CasingType;
+import com.simibubi.create.content.kinetics.belt.BeltPart;
+import com.simibubi.create.content.kinetics.belt.BeltSlope;
+import com.simibubi.create.content.kinetics.belt.item.BeltConnectorItem;
+import com.simibubi.create.content.kinetics.simpleRelays.ShaftBlock;
+import com.simibubi.create.foundation.utility.BlockHelper;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction.Axis;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.Mth;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+
+public abstract class LaunchedItem {
+
+	public int totalTicks;
+	public int ticksRemaining;
+	public BlockPos target;
+	public ItemStack stack;
+
+	private LaunchedItem(BlockPos start, BlockPos target, ItemStack stack) {
+		this(target, stack, ticksForDistance(start, target), ticksForDistance(start, target));
+	}
+
+	private static int ticksForDistance(BlockPos start, BlockPos target) {
+		return (int) (Math.max(10, Math.sqrt(Math.sqrt(target.distSqr(start))) * 4f));
+	}
+
+	LaunchedItem() {}
+
+	private LaunchedItem(BlockPos target, ItemStack stack, int ticksLeft, int total) {
+		this.target = target;
+		this.stack = stack;
+		this.totalTicks = total;
+		this.ticksRemaining = ticksLeft;
+	}
+
+	public boolean update(Level world) {
+		if (ticksRemaining > 0) {
+			ticksRemaining--;
+			return false;
+		}
+		if (world.isClientSide())
+			return false;
+
+		place(world);
+		return true;
+	}
+
+	public void write(ValueOutput c) {
+		writeForClient(c);
+	}
+
+	void writeForClient(ValueOutput c) {
+		c.putInt("TotalTicks", totalTicks);
+		c.putInt("TicksLeft", ticksRemaining);
+		c.store("Stack", ItemStack.OPTIONAL_CODEC, stack);
+		c.store("Target", BlockPos.CODEC, target);
+	}
+
+	public static LaunchedItem read(ValueInput c) {
+		LaunchedItem launched = c.getIntOr("Length", 0) > 0 ? new LaunchedItem.ForBelt()
+			: c.read("BlockState", BlockState.CODEC)
+				.isPresent() ? new LaunchedItem.ForBlockState() : new LaunchedItem.ForEntity();
+		launched.readFrom(c);
+		return launched;
+	}
+
+	abstract void place(Level world);
+
+	void readFrom(ValueInput c) {
+		target = c.read("Target", BlockPos.CODEC).orElse(BlockPos.ZERO);
+		ticksRemaining = c.getIntOr("TicksLeft", 0);
+		totalTicks = c.getIntOr("TotalTicks", 0);
+		stack = c.read("Stack", ItemStack.OPTIONAL_CODEC)
+			.orElse(ItemStack.EMPTY);
+	}
+
+	public static class ForBlockState extends LaunchedItem {
+		public BlockState state;
+		public CompoundTag data;
+
+		ForBlockState() {}
+
+		public ForBlockState(BlockPos start, BlockPos target, ItemStack stack, BlockState state, CompoundTag data) {
+			super(start, target, stack);
+			this.state = state;
+			this.data = data;
+		}
+
+		@Override
+		public void write(ValueOutput output) {
+			super.write(output);
+			if (data != null) {
+				data.remove("x");
+				data.remove("y");
+				data.remove("z");
+				data.remove("id");
+				output.store("Data", CompoundTag.CODEC, data);
+			}
+		}
+
+		@Override
+		void writeForClient(ValueOutput output) {
+			super.writeForClient(output);
+			output.store("BlockState", BlockState.CODEC, state);
+		}
+
+		@Override
+		void readFrom(ValueInput nbt) {
+			super.readFrom(nbt);
+			state = nbt.read("BlockState", BlockState.CODEC)
+				.orElse(Blocks.AIR.defaultBlockState());
+			data = nbt.read("Data", CompoundTag.CODEC)
+				.orElse(null);
+		}
+
+		@Override
+		void place(Level world) {
+			BlockHelper.placeSchematicBlock(world, state, target, stack, data);
+		}
+
+	}
+
+	public static class ForBelt extends ForBlockState {
+		public int length;
+		public CasingType[] casings;
+
+		public ForBelt() {}
+
+		@Override
+		void writeForClient(ValueOutput output) {
+			super.writeForClient(output);
+			output.putInt("Length", length);
+			output.putIntArray("Casing", Arrays.stream(casings)
+				.mapToInt(CasingType::ordinal)
+				.toArray());
+		}
+
+		@Override
+		void readFrom(ValueInput nbt) {
+			length = nbt.getIntOr("Length", 0);
+			int[] intArray = nbt.getIntArray("Casing")
+				.orElse(new int[0]);
+			casings = new CasingType[length];
+			for (int i = 0; i < casings.length; i++)
+				casings[i] = i >= intArray.length ? CasingType.NONE
+					: CasingType.values()[Mth.clamp(intArray[i], 0, CasingType.values().length - 1)];
+			super.readFrom(nbt);
+		}
+
+		public ForBelt(BlockPos start, BlockPos target, ItemStack stack, BlockState state, CasingType[] casings) {
+			super(start, target, stack, state, null);
+			this.casings = casings;
+			this.length = casings.length;
+		}
+
+		@Override
+		void place(Level world) {
+			boolean isStart = state.getValue(BeltBlock.PART) == BeltPart.START;
+			BlockPos offset = BeltBlock.nextSegmentPosition(state, BlockPos.ZERO, isStart);
+			int i = length - 1;
+			Axis axis = state.getValue(BeltBlock.SLOPE) == BeltSlope.SIDEWAYS ? Axis.Y
+				: state.getValue(BeltBlock.HORIZONTAL_FACING)
+					.getClockWise()
+					.getAxis();
+			world.setBlockAndUpdate(target, AllBlocks.SHAFT.get().defaultBlockState()
+				.setValue(ShaftBlock.AXIS, axis));
+			BeltConnectorItem.createBelts(world, target,
+				target.offset(offset.getX() * i, offset.getY() * i, offset.getZ() * i));
+
+			for (int segment = 0; segment < length; segment++) {
+				if (casings[segment] == CasingType.NONE)
+					continue;
+				BlockPos casingTarget =
+					target.offset(offset.getX() * segment, offset.getY() * segment, offset.getZ() * segment);
+				if (world.getBlockEntity(casingTarget) instanceof BeltBlockEntity bbe)
+					bbe.setCasingType(casings[segment]);
+			}
+		}
+
+	}
+
+	public static class ForEntity extends LaunchedItem {
+		public Entity entity;
+		private CompoundTag deferredTag;
+
+		ForEntity() {}
+
+		public ForEntity(BlockPos start, BlockPos target, ItemStack stack, Entity entity) {
+			super(start, target, stack);
+			this.entity = entity;
+		}
+
+		@Override
+		public boolean update(Level world) {
+			if (deferredTag != null && entity == null) {
+				try {
+					Optional<Entity> loadEntityUnchecked = EntityType.create(
+						TagValueInput.create(ProblemReporter.DISCARDING, world.registryAccess(), deferredTag), world,
+						EntitySpawnReason.LOAD);
+					if (!loadEntityUnchecked.isPresent())
+						return true;
+					entity = loadEntityUnchecked.get();
+				} catch (Exception var3) {
+					return true;
+				}
+				deferredTag = null;
+			}
+			return super.update(world);
+		}
+
+		@Override
+		public void write(ValueOutput output) {
+			super.write(output);
+			if (entity != null)
+				entity.save(output.child("Entity"));
+			else if (deferredTag != null)
+				output.store("Entity", CompoundTag.CODEC, deferredTag);
+		}
+
+		@Override
+		void readFrom(ValueInput nbt) {
+			super.readFrom(nbt);
+			deferredTag = nbt.read("Entity", CompoundTag.CODEC)
+				.orElse(null);
+		}
+
+		@Override
+		void place(Level world) {
+			if (entity != null)
+				world.addFreshEntity(entity);
+		}
+
+	}
+
+}

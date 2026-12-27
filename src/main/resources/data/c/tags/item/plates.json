@@ -1,0 +1,12 @@
+{
+  "values": [
+    "#c:plates/gold",
+    "create:iron_sheet",
+    "create:copper_sheet",
+    "#c:plates/brass",
+    "create:sturdy_sheet",
+    "create:cardboard",
+    "create:brass_sheet",
+    "create:golden_sheet"
+  ]
+}

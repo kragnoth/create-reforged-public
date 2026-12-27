@@ -1,0 +1,26 @@
+package com.simibubi.create.infrastructure.command;
+
+import com.mojang.brigadier.Command;
+import com.mojang.brigadier.builder.ArgumentBuilder;
+import com.simibubi.create.CreateClient;
+import com.simibubi.create.foundation.lib.render.CachedBuffers;
+
+import net.createmod.catnip.api.client.render.SuperByteBufferCache;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
+
+public class ClearBufferCacheCommand {
+	static ArgumentBuilder<CommandSourceStack, ?> register() {
+		return Commands.literal("clearRenderBuffers")
+			.executes(ctx -> {
+				SuperByteBufferCache.getInstance()
+					.invalidate();
+				CachedBuffers.invalidate();
+				CreateClient.SCHEMATIC_HANDLER.updateRenderers();
+
+				ctx.getSource().sendSuccess(() -> Component.literal("Cleared rendering buffers."), true);
+				return Command.SINGLE_SUCCESS;
+			});
+	}
+}

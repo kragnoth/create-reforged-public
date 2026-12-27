@@ -1,0 +1,43 @@
+{
+  "damage": 4,
+  "items": "minecraft:pufferfish",
+  "knockback": 0.4,
+  "on_entity_hit": {
+    "type": "create:food_effects",
+    "food_property": {
+      "on_consume_effects": [
+        {
+          "type": "minecraft:apply_effects",
+          "effects": [
+            {
+              "amplifier": 1,
+              "duration": 1200,
+              "id": "minecraft:poison",
+              "show_icon": true
+            },
+            {
+              "amplifier": 2,
+              "duration": 300,
+              "id": "minecraft:hunger",
+              "show_icon": true
+            },
+            {
+              "duration": 300,
+              "id": "minecraft:nausea",
+              "show_icon": true
+            }
+          ]
+        }
+      ]
+    },
+    "recoverable": false
+  },
+  "render_mode": {
+    "type": "create:toward_motion",
+    "spin": 1.0,
+    "sprite_angle_offset": 140
+  },
+  "sound_pitch": 1.1,
+  "sticky": true,
+  "velocity_multiplier": 1.1
+}

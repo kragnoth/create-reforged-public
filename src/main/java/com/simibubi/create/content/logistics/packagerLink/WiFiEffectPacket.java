@@ -1,0 +1,42 @@
+package com.simibubi.create.content.logistics.packagerLink;
+
+import com.simibubi.create.Create;
+import com.simibubi.create.content.logistics.stockTicker.StockTickerBlockEntity;
+
+import io.netty.buffer.ByteBuf;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+
+public record WiFiEffectPacket(BlockPos pos) implements CustomPacketPayload {
+	public static final StreamCodec<ByteBuf, WiFiEffectPacket> STREAM_CODEC = BlockPos.STREAM_CODEC
+		.map(WiFiEffectPacket::new, WiFiEffectPacket::pos);
+
+	public static final Type<WiFiEffectPacket> TYPE = new Type<>(Create.asResource("packager_link_effect"));
+
+	@Override
+	public Type<? extends CustomPacketPayload> type() {
+		return TYPE;
+	}
+
+	public static void handle(WiFiEffectPacket packet, IPayloadContext context) {
+		BlockEntity blockEntity = context.player()
+			.level()
+			.getBlockEntity(packet.pos);
+		if (blockEntity instanceof PackagerLinkBlockEntity plbe)
+			plbe.playEffect();
+		if (blockEntity instanceof StockTickerBlockEntity plbe)
+			plbe.playEffect();
+	}
+
+	public static void send(Level level, BlockPos pos) {
+		if (level instanceof ServerLevel serverLevel)
+			PacketDistributor.sendToPlayersNear(serverLevel, null, pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5,
+				32, new WiFiEffectPacket(pos));
+	}
+}

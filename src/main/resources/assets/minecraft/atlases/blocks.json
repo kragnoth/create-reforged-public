@@ -1,0 +1,116 @@
+{
+  "sources": [
+    {
+      "type": "single",
+      "resource": "create:entity/logistics_hat"
+    },
+    {
+      "type": "single",
+      "resource": "create:entity/train_hat"
+    },
+    {
+      "type": "single",
+      "resource": "create:entity/coupling"
+    },
+    {
+      "type": "single",
+      "resource": "create:entity/blueprint_small"
+    },
+    {
+      "type": "single",
+      "resource": "create:entity/blueprint_medium"
+    },
+    {
+      "type": "single",
+      "resource": "create:entity/blueprint_large"
+    },
+    {
+      "type": "single",
+      "resource": "create:fluid/chocolate_flow"
+    },
+    {
+      "type": "single",
+      "resource": "create:fluid/chocolate_still"
+    },
+    {
+      "type": "single",
+      "resource": "create:fluid/honey_flow"
+    },
+    {
+      "type": "single",
+      "resource": "create:fluid/honey_still"
+    },
+    {
+      "type": "single",
+      "resource": "create:item/extendo_grip"
+    },
+    {
+      "type": "single",
+      "resource": "create:item/potato_cannon"
+    },
+    {
+      "type": "single",
+      "resource": "create:fluid/tea_flow"
+    },
+    {
+      "type": "single",
+      "resource": "create:fluid/tea_still"
+    },
+    {
+      "type": "single",
+      "resource": "create:fluid/potion_flow"
+    },
+    {
+      "type": "single",
+      "resource": "create:fluid/potion_still"
+    },
+    {
+      "type": "single",
+      "resource": "create:item/package/cardboard"
+    },
+    {
+      "type": "single",
+      "resource": "create:item/package/cardboard_particle"
+    },
+    {
+      "type": "single",
+      "resource": "create:item/package/rare_creeper"
+    },
+    {
+      "type": "single",
+      "resource": "create:item/package/rare_darcy"
+    },
+    {
+      "type": "single",
+      "resource": "create:item/package/rare_evan"
+    },
+    {
+      "type": "single",
+      "resource": "create:item/package/rare_jinx"
+    },
+    {
+      "type": "single",
+      "resource": "create:item/package/rare_kryppers"
+    },
+    {
+      "type": "single",
+      "resource": "create:item/package/rare_simi"
+    },
+    {
+      "type": "single",
+      "resource": "create:item/package/rare_starlotte"
+    },
+    {
+      "type": "single",
+      "resource": "create:item/package/rare_thunder"
+    },
+    {
+      "type": "single",
+      "resource": "create:item/package/rare_up"
+    },
+    {
+      "type": "single",
+      "resource": "create:item/package/rare_vector"
+    }
+  ]
+}

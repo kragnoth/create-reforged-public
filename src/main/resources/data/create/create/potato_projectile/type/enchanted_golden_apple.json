@@ -1,0 +1,45 @@
+{
+  "items": "minecraft:enchanted_golden_apple",
+  "knockback": 0.05,
+  "on_entity_hit": {
+    "type": "create:food_effects",
+    "food_property": {
+      "on_consume_effects": [
+        {
+          "type": "minecraft:apply_effects",
+          "effects": [
+            {
+              "amplifier": 1,
+              "duration": 400,
+              "id": "minecraft:regeneration",
+              "show_icon": true
+            },
+            {
+              "duration": 6000,
+              "id": "minecraft:resistance",
+              "show_icon": true
+            },
+            {
+              "duration": 6000,
+              "id": "minecraft:fire_resistance",
+              "show_icon": true
+            },
+            {
+              "amplifier": 3,
+              "duration": 2400,
+              "id": "minecraft:absorption",
+              "show_icon": true
+            }
+          ]
+        }
+      ]
+    },
+    "recoverable": false
+  },
+  "reload_ticks": 100,
+  "render_mode": {
+    "type": "create:tumble"
+  },
+  "sound_pitch": 1.1,
+  "velocity_multiplier": 1.45
+}
